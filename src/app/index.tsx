@@ -2,11 +2,10 @@ import { Text, View, StyleSheet } from "react-native";
 
 export default function Index() {
   return (
-    <View style={styles.container}>
-      <Text> Hey everyone</Text>
-      <Text> Haskjksaksakskcksdcks</Text>
-      <Text> Hey everyone</Text>
-      <Text> Hey everyone</Text>
+    <View className="flex-1 items-center justify-center bg-white">
+      <Text className="text-xl font-bold text-blue-500">
+        Welcome to Nativewind!
+      </Text>
     </View>
   );
 }
