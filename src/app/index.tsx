@@ -5,6 +5,8 @@ export default function Index() {
     <View style={styles.container}>
       <Text> Hey everyone</Text>
       <Text> Haskjksaksakskcksdcks</Text>
+      <Text> Hey everyone</Text>
+      <Text> Hey everyone</Text>
     </View>
   );
 }
