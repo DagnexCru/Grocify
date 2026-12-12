@@ -6,6 +6,8 @@
     "@clerk/expo": "^4.18.5",
     "@expo/ui": "~58.1.1",
     "@expo/vector-icons": "^15.0.2",
+    "@neondatabase/serverless": "^1.2.2",
+    "drizzle-orm": "^0.45.4",
     "expo": "~58.1.2",
     "expo-auth-session": "~58.0.20",
     "expo-constants": "~58.0.16",
@@ -39,6 +41,7 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "babel-preset-expo": "^58.0.29",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "prettier-plugin-tailwindcss": "^0.5.14",
@@ -51,7 +54,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "seed:grocery": "node --env-file=.env scripts/seed-grocery.cjs"
   },
   "private": true
 }
