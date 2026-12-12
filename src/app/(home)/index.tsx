@@ -31,7 +31,7 @@ export default function HomeScreen() {
     if (!permission.granted) {
       Alert.alert(
         "Permission required",
-        "Camera access is needed to take a photo."
+        "Camera access is needed to take a photo.",
       );
       return;
     }
@@ -69,7 +69,7 @@ export default function HomeScreen() {
       if (permission.status !== "granted") {
         Alert.alert(
           "Permission required",
-          "Location access is needed for GPS."
+          "Location access is needed for GPS.",
         );
         return;
       }
@@ -123,7 +123,7 @@ export default function HomeScreen() {
     setBiometricStatus(
       result.success
         ? "Verified successfully"
-        : `Failed (${result.error ?? "cancelled"})`
+        : `Failed (${result.error ?? "cancelled"})`,
     );
   };
 
