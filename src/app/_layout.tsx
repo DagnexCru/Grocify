@@ -2,7 +2,7 @@ import "../../global.css";
 import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Stack } from "expo-router";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
@@ -11,13 +11,15 @@ if (!publishableKey) {
 }
 
 function RootNavigator() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
 
   if (!isLoaded) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" />
-        <Text style={styles.loadingText}>Loading...</Text>
+      <View className="flex-1 items-center justify-center gap-2.5 bg-white dark:bg-[#101E17]">
+        <ActivityIndicator size="large" color="#198744" />
+        <Text className="text-base text-gray-700 dark:text-gray-200">
+          Loading...
+        </Text>
       </View>
     );
   }
@@ -30,6 +32,7 @@ function RootNavigator() {
       <Stack.Protected guard={!isSignedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
+      <Stack.Screen name="sso-callback" />
     </Stack>
   );
 }
@@ -41,17 +44,3 @@ export default function RootLayout() {
     </ClerkProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#ffffff",
-  },
-  loadingText: {
-    fontSize: 16,
-    color: "#374151",
-  },
-});
