@@ -1,3 +1,4 @@
+import { useGroceryStore } from "@/store/grocery-store";
 import { useClerk, useUser } from "@clerk/expo";
 import * as Device from "expo-device";
 import { Image } from "expo-image";
@@ -19,6 +20,12 @@ type LocationState = {
 export default function HomeScreen() {
   const { user } = useUser();
   const { signOut } = useClerk();
+  const {
+    items: groceryItems,
+    isLoading: isLoadingGroceries,
+    error: groceryError,
+    loadItems,
+  } = useGroceryStore();
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [location, setLocation] = useState<LocationState | null>(null);
@@ -137,6 +144,12 @@ export default function HomeScreen() {
     }
   };
 
+  const handleTestStore = async () => {
+    await loadItems();
+    const { items: loaded, error: loadErr } = useGroceryStore.getState();
+    console.log("🛒 [Zustand] items:", loaded, "error:", loadErr);
+  };
+
   const deviceSummary =
     `${Device.manufacturer ?? ""} ${Device.modelName ?? "Device"} • ${Device.osName ?? "OS"} ${Device.osVersion ?? ""}`.trim();
 
@@ -201,6 +214,37 @@ export default function HomeScreen() {
         <Text className="text-sm text-gray-700 dark:text-gray-300">
           Status: {biometricStatus}
         </Text>
+      </View>
+
+      <View className="gap-2.5 rounded-xl border border-gray-200 bg-white p-4 dark:border-[#264233] dark:bg-[#16291F]">
+        <Text className="text-base font-semibold text-gray-900 dark:text-gray-50">
+          Zustand Store Test (Stage 9)
+        </Text>
+        <Button
+          title={
+            isLoadingGroceries ? "Loading items..." : "Load Items via Zustand"
+          }
+          onPress={handleTestStore}
+          disabled={isLoadingGroceries}
+        />
+        {groceryError ? (
+          <Text className="text-sm text-red-600 dark:text-red-400">
+            Error: {groceryError}
+          </Text>
+        ) : groceryItems.length > 0 ? (
+          <Text className="text-sm text-gray-700 dark:text-gray-300">
+            Loaded {groceryItems.length} items:{" "}
+            {groceryItems
+              .slice(0, 4)
+              .map((item) => `${item.name} (${item.quantity})`)
+              .join(", ")}
+            {groceryItems.length > 4 ? "..." : ""}
+          </Text>
+        ) : (
+          <Text className="text-sm text-gray-500 dark:text-gray-400">
+            Tap above to fetch Neon items through /api/items.
+          </Text>
+        )}
       </View>
 
       <View className="mt-2">
