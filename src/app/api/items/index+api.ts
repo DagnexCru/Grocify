@@ -1,7 +1,14 @@
-import { handleApiError, parseJsonBody } from "@/lib/server/api-helpers";
+import {
+  handleApiError,
+  parseJsonBody,
+  requireAuth,
+} from "@/lib/server/api-helpers";
 import { createGroceryItem, listGroceryItems } from "@/lib/server/db-actions";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const items = await listGroceryItems();
     return Response.json({ items });
@@ -11,6 +18,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response;
+
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return parsed.response;
 

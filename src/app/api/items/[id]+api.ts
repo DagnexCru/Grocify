@@ -1,4 +1,8 @@
-import { handleApiError, parseJsonBody } from "@/lib/server/api-helpers";
+import {
+  handleApiError,
+  parseJsonBody,
+  requireAuth,
+} from "@/lib/server/api-helpers";
 import {
   deleteGroceryItem,
   setGroceryItemPurchased,
@@ -6,6 +10,9 @@ import {
 } from "@/lib/server/db-actions";
 
 export async function PATCH(request: Request, { id }: { id: string }) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response;
+
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
@@ -51,7 +58,10 @@ export async function PATCH(request: Request, { id }: { id: string }) {
   }
 }
 
-export async function DELETE(_request: Request, { id }: { id: string }) {
+export async function DELETE(request: Request, { id }: { id: string }) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const deleted = await deleteGroceryItem(id);
 

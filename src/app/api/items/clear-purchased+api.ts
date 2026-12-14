@@ -1,7 +1,10 @@
-import { handleApiError } from "@/lib/server/api-helpers";
+import { handleApiError, requireAuth } from "@/lib/server/api-helpers";
 import { clearPurchasedItems } from "@/lib/server/db-actions";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response;
+
   try {
     await clearPurchasedItems();
     return Response.json({ ok: true });

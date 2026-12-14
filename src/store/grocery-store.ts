@@ -53,9 +53,24 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
 }
 
+let authTokenGetter: (() => Promise<string | null>) | null = null;
+
+/** Registers a Clerk token getter so all API calls attach Authorization: Bearer <token>. */
+export function setAuthTokenGetter(
+  getter: (() => Promise<string | null>) | null
+) {
+  authTokenGetter = getter;
+}
+
 /** Sends a JSON API request, extracting server error messages before throwing. */
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const token = authTokenGetter ? await authTokenGetter() : null;
+  const headers = new Headers(init?.headers);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(url, { ...init, headers });
   let raw: unknown = null;
 
   try {

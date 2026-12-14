@@ -1,4 +1,5 @@
 import "../../global.css";
+import { setAuthTokenGetter } from "@/store/grocery-store";
 import { ClerkProvider, useAuth, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Sentry from "@sentry/react-native";
@@ -24,11 +25,15 @@ if (!publishableKey) {
 }
 
 function RootNavigator() {
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { isLoaded, isSignedIn, getToken } = useAuth({
+    treatPendingAsSignedOut: false,
+  });
   const { user } = useUser();
 
   useEffect(() => {
     if (!isLoaded) return;
+
+    setAuthTokenGetter(isSignedIn ? () => getToken() : null);
 
     if (isSignedIn && user) {
       const email =
@@ -42,7 +47,7 @@ function RootNavigator() {
     } else {
       Sentry.setUser(null);
     }
-  }, [isLoaded, isSignedIn, user]);
+  }, [getToken, isLoaded, isSignedIn, user]);
 
   if (!isLoaded) {
     return (
