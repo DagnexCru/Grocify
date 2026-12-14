@@ -8,7 +8,7 @@ import TabScreenBackground from "@/components/TabScreenBackground";
 import { useGroceryStore } from "@/store/grocery-store";
 import { cssInterop } from "nativewind";
 import { useState } from "react";
-import { RefreshControl, ScrollView, useColorScheme } from "react-native";
+import { Platform, RefreshControl, ScrollView, useColorScheme } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 cssInterop(SafeAreaView, { className: "style" });
@@ -35,7 +35,11 @@ export default function InsightsScreen() {
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: 20, paddingBottom: 112, gap: 14 }}
+        contentContainerStyle={{
+          padding: 20,
+          paddingBottom: Platform.OS === "ios" ? 168 : 92,
+          gap: 14,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
