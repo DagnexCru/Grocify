@@ -1,9 +1,21 @@
 import "../../global.css";
-import { ClerkProvider, useAuth } from "@clerk/expo";
+import { ClerkProvider, useAuth, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
+import * as Sentry from "@sentry/react-native";
 import { Stack } from "expo-router";
+import { useEffect } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+
+const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
+
+Sentry.init({
+  dsn: sentryDsn,
+  enabled: Boolean(sentryDsn),
+  sendDefaultPii: true,
+  enableLogs: true,
+  integrations: [Sentry.feedbackIntegration()],
+});
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
@@ -13,6 +25,24 @@ if (!publishableKey) {
 
 function RootNavigator() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { user } = useUser();
+
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    if (isSignedIn && user) {
+      const email =
+        user.primaryEmailAddress?.emailAddress ??
+        user.emailAddresses?.[0]?.emailAddress;
+      Sentry.setUser({
+        id: user.id,
+        email,
+        username: user.fullName ?? undefined,
+      });
+    } else {
+      Sentry.setUser(null);
+    }
+  }, [isLoaded, isSignedIn, user]);
 
   if (!isLoaded) {
     return (
@@ -38,7 +68,7 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
+export default Sentry.wrap(function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <KeyboardProvider>
@@ -46,4 +76,4 @@ export default function RootLayout() {
       </KeyboardProvider>
     </ClerkProvider>
   );
-}
+});

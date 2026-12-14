@@ -63,6 +63,14 @@
         {
           "faceIDPermission": "Allow $(PRODUCT_NAME) to use biometrics to verify your identity."
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "project": "grocify",
+          "organization": "mekasha"
+        }
       ]
     ],
     "experiments": {
