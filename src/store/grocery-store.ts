@@ -53,6 +53,8 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
 }
 
+const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+
 let authTokenGetter: (() => Promise<string | null>) | null = null;
 
 /** Registers a Clerk token getter so all API calls attach Authorization: Bearer <token>. */
@@ -70,7 +72,8 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(url, { ...init, headers });
+  const targetUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+  const res = await fetch(targetUrl, { ...init, headers });
   let raw: unknown = null;
 
   try {
