@@ -3,6 +3,7 @@ import { db } from "./db/client";
 import { groceryItems, groupMembers, groups } from "./db/schema";
 
 export type GroceryPriority = "low" | "medium" | "high";
+export type GroceryUnit = "pcs" | "kg" | "liter";
 export type GroupRole = "owner" | "member";
 
 export type GroupSummary = {
@@ -21,6 +22,8 @@ export type CreateGroceryItemInput = {
   name: string;
   category: string;
   quantity: number;
+  unit?: GroceryUnit | (string & {});
+  price_etb?: number;
   priority: GroceryPriority | (string & {});
 };
 
@@ -39,6 +42,21 @@ function normalizePriority(priority: string): GroceryPriority {
     return normalized;
   }
   return "medium";
+}
+
+function normalizeUnit(unit?: string): GroceryUnit {
+  const normalized = (unit ?? "").trim().toLowerCase();
+  if (normalized === "kg" || normalized === "liter" || normalized === "pcs") {
+    return normalized;
+  }
+  return "pcs";
+}
+
+function normalizePriceEtb(price?: number): number {
+  if (price === undefined || !Number.isFinite(price)) {
+    return 0;
+  }
+  return Math.max(0, Math.round(price));
 }
 
 function generateInviteCode(length = 6): string {
@@ -316,6 +334,8 @@ export const createGroceryItem = async (input: CreateGroceryItemInput) => {
       name,
       category,
       quantity: normalizeQuantity(input.quantity),
+      unit: normalizeUnit(input.unit),
+      price_etb: normalizePriceEtb(input.price_etb),
       purchased: false,
       priority: normalizePriority(input.priority),
       updated_at: Date.now(),
@@ -325,33 +345,43 @@ export const createGroceryItem = async (input: CreateGroceryItemInput) => {
   return rows[0];
 };
 
-/** Marks a grocery item as purchased or unpurchased within its group. */
-export const setGroceryItemPurchased = async (
+/** Updates one or more mutable fields of a grocery item within its group. */
+export const updateGroceryItemFields = async (
   id: string,
   groupId: string,
-  purchased: boolean
+  updates: {
+    quantity?: number;
+    purchased?: boolean;
+    price_etb?: number;
+    unit?: string;
+  }
 ) => {
+  const patch: {
+    quantity?: number;
+    purchased?: boolean;
+    price_etb?: number;
+    unit?: GroceryUnit;
+    updated_at: number;
+  } = {
+    updated_at: Date.now(),
+  };
+
+  if (updates.quantity !== undefined) {
+    patch.quantity = normalizeQuantity(updates.quantity);
+  }
+  if (updates.purchased !== undefined) {
+    patch.purchased = updates.purchased;
+  }
+  if (updates.price_etb !== undefined) {
+    patch.price_etb = normalizePriceEtb(updates.price_etb);
+  }
+  if (updates.unit !== undefined) {
+    patch.unit = normalizeUnit(updates.unit);
+  }
+
   const rows = await db
     .update(groceryItems)
-    .set({ purchased, updated_at: Date.now() })
-    .where(and(eq(groceryItems.id, id), eq(groceryItems.group_id, groupId)))
-    .returning();
-
-  return rows[0] ?? null;
-};
-
-/** Updates an item's quantity (clamped to integer >= 1) within its group. */
-export const updateGroceryItemQuantity = async (
-  id: string,
-  groupId: string,
-  quantity: number
-) => {
-  const rows = await db
-    .update(groceryItems)
-    .set({
-      quantity: normalizeQuantity(quantity),
-      updated_at: Date.now(),
-    })
+    .set(patch)
     .where(and(eq(groceryItems.id, id), eq(groceryItems.group_id, groupId)))
     .returning();
 

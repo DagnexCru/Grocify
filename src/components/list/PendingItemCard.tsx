@@ -40,6 +40,9 @@ export default function PendingItemCard({ item }: { item: GroceryItem }) {
 
   const pillBg = priorityPillBg[item.priority] ?? priorityPillBg.medium;
   const pillText = priorityPillText[item.priority] ?? priorityPillText.medium;
+  const unitLabel = item.unit || "pcs";
+  const unitPrice = item.price_etb ?? 0;
+  const lineTotalEtb = item.quantity * unitPrice;
 
   return (
     <View className="rounded-3xl border border-border bg-card p-4">
@@ -69,12 +72,23 @@ export default function PendingItemCard({ item }: { item: GroceryItem }) {
             </View>
           </View>
 
-          <View className="mt-2 flex-row items-center gap-2">
+          <View className="mt-2 flex-row flex-wrap items-center gap-2">
             <View className="rounded-full bg-secondary px-3 py-1">
               <Text className="text-xs font-semibold text-secondary-foreground">
                 {item.category}
               </Text>
             </View>
+
+            {unitPrice > 0 ? (
+              <View className="rounded-full bg-muted px-3 py-1">
+                <Text className="text-xs font-bold text-foreground">
+                  {lineTotalEtb.toLocaleString()} ETB
+                  {item.quantity > 1
+                    ? ` (${unitPrice.toLocaleString()}/${unitLabel})`
+                    : ""}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <View className="mt-3 flex-row items-center gap-2">
@@ -95,8 +109,8 @@ export default function PendingItemCard({ item }: { item: GroceryItem }) {
               <FontAwesome6 name="minus" size={12} color={stepperIconColor} />
             </TouchableOpacity>
 
-            <Text className="min-w-9 text-center text-base font-semibold text-foreground">
-              {item.quantity}
+            <Text className="min-w-12 text-center text-sm font-bold text-foreground">
+              {item.quantity} {unitLabel}
             </Text>
 
             <TouchableOpacity

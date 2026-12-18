@@ -33,7 +33,8 @@ export async function POST(request: Request) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
-  const { name, category, quantity, priority, groupId } = parsed.data;
+  const { name, category, quantity, priority, groupId, price_etb, unit } =
+    parsed.data;
 
   if (groupId !== undefined && typeof groupId !== "string") {
     return Response.json(
@@ -67,6 +68,35 @@ export async function POST(request: Request) {
     normalizedQuantity = quantity;
   }
 
+  let normalizedPriceEtb = 0;
+  if (price_etb !== undefined) {
+    if (
+      typeof price_etb !== "number" ||
+      !Number.isFinite(price_etb) ||
+      price_etb < 0
+    ) {
+      return Response.json(
+        { error: "Price (ETB) must be a valid non-negative number." },
+        { status: 400 }
+      );
+    }
+    normalizedPriceEtb = price_etb;
+  }
+
+  let normalizedUnit = "pcs";
+  if (unit !== undefined) {
+    if (
+      typeof unit !== "string" ||
+      !["pcs", "kg", "liter"].includes(unit.trim().toLowerCase())
+    ) {
+      return Response.json(
+        { error: "Unit must be pcs, kg, or liter." },
+        { status: 400 }
+      );
+    }
+    normalizedUnit = unit.trim().toLowerCase();
+  }
+
   try {
     const groupAuth = await resolveAuthorizedGroupId(auth.userId, groupId);
     if (!groupAuth.ok) return groupAuth.response;
@@ -77,6 +107,8 @@ export async function POST(request: Request) {
       name,
       category,
       quantity: normalizedQuantity,
+      unit: normalizedUnit,
+      price_etb: normalizedPriceEtb,
       priority,
     });
     return Response.json({ item }, { status: 201 });

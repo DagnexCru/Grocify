@@ -47,6 +47,8 @@ export const groceryItems = pgTable(
     name: text("name").notNull(),
     category: text("category").notNull(),
     quantity: integer("quantity").notNull().default(1),
+    unit: text("unit").notNull().default("pcs"),
+    price_etb: integer("price_etb").notNull().default(0),
     purchased: boolean("purchased").notNull().default(false),
     priority: text("priority").notNull().default("medium"),
     updated_at: bigint("updated_at", { mode: "number" }).notNull(),

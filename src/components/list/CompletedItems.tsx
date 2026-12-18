@@ -58,12 +58,20 @@ export default function CompletedItems() {
               >
                 <FontAwesome6 name="check" size={12} color={checkIconColor} />
               </TouchableOpacity>
-              <Text
-                numberOfLines={2}
-                className="flex-1 text-base text-muted-foreground line-through"
-              >
-                {item.name}
-              </Text>
+              <View className="flex-1">
+                <Text
+                  numberOfLines={2}
+                  className="text-base text-muted-foreground line-through"
+                >
+                  {item.name}
+                </Text>
+                <Text className="text-xs text-muted-foreground">
+                  {item.quantity} {item.unit || "pcs"}
+                  {(item.price_etb ?? 0) > 0
+                    ? ` · ${(item.quantity * (item.price_etb ?? 0)).toLocaleString()} ETB`
+                    : ""}
+                </Text>
+              </View>
             </View>
 
             <TouchableOpacity

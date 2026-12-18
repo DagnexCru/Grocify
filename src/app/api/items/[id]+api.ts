@@ -8,8 +8,7 @@ import {
   deleteGroceryItem,
   getGroceryItemById,
   isGroupMember,
-  setGroceryItemPurchased,
-  updateGroceryItemQuantity,
+  updateGroceryItemFields,
 } from "@/lib/server/db-actions";
 
 export async function PATCH(request: Request, { id }: { id: string }) {
@@ -19,11 +18,16 @@ export async function PATCH(request: Request, { id }: { id: string }) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
-  const { quantity, purchased } = parsed.data;
+  const { quantity, purchased, price_etb, unit } = parsed.data;
 
-  if (quantity === undefined && purchased === undefined) {
+  if (
+    quantity === undefined &&
+    purchased === undefined &&
+    price_etb === undefined &&
+    unit === undefined
+  ) {
     return Response.json(
-      { error: "Provide either quantity or purchased to update." },
+      { error: "Provide at least one field to update." },
       { status: 400 }
     );
   }
@@ -45,6 +49,29 @@ export async function PATCH(request: Request, { id }: { id: string }) {
     );
   }
 
+  if (
+    price_etb !== undefined &&
+    (typeof price_etb !== "number" ||
+      !Number.isFinite(price_etb) ||
+      price_etb < 0)
+  ) {
+    return Response.json(
+      { error: "Price (ETB) must be a valid non-negative number." },
+      { status: 400 }
+    );
+  }
+
+  if (
+    unit !== undefined &&
+    (typeof unit !== "string" ||
+      !["pcs", "kg", "liter"].includes(unit.trim().toLowerCase()))
+  ) {
+    return Response.json(
+      { error: "Unit must be pcs, kg, or liter." },
+      { status: 400 }
+    );
+  }
+
   try {
     const existing = await getGroceryItemById(id);
     if (!existing) {
@@ -58,14 +85,12 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       return forbiddenResponse();
     }
 
-    const item =
-      quantity !== undefined
-        ? await updateGroceryItemQuantity(id, existing.group_id, quantity)
-        : await setGroceryItemPurchased(
-            id,
-            existing.group_id,
-            purchased as boolean
-          );
+    const item = await updateGroceryItemFields(id, existing.group_id, {
+      quantity: quantity as number | undefined,
+      purchased: purchased as boolean | undefined,
+      price_etb: price_etb as number | undefined,
+      unit: unit as string | undefined,
+    });
 
     if (!item) {
       return Response.json({ error: "Item not found." }, { status: 404 });

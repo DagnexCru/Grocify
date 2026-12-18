@@ -4,8 +4,8 @@ import TabScreenBackground from "@/components/TabScreenBackground";
 import { useGroceryStore } from "@/store/grocery-store";
 import { FontAwesome6 } from "@expo/vector-icons";
 import { cssInterop } from "nativewind";
-import { useMemo } from "react";
-import { Text, useColorScheme, View } from "react-native";
+import { useMemo, useState } from "react";
+import { RefreshControl, Text, useColorScheme, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -13,7 +13,19 @@ cssInterop(SafeAreaView, { className: "style" });
 
 export default function PlannerScreen() {
   const items = useGroceryStore((state) => state.items);
+  const loadWorkspace = useGroceryStore((state) => state.loadWorkspace);
   const isDark = useColorScheme() === "dark";
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await loadWorkspace();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const { pendingCount, highPriorityCount, totalQuantity } = useMemo(() => {
     const pending = items.filter((item) => !item.purchased);
@@ -37,6 +49,14 @@ export default function PlannerScreen() {
         contentContainerStyle={{ padding: 20, paddingBottom: 112, gap: 14 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={isDark ? "#34D399" : "#15803D"}
+            colors={["#198744"]}
+          />
+        }
       >
         <View className="gap-4 rounded-3xl border border-border bg-card/70 p-5">
           <View className="flex-row items-start justify-between">

@@ -7,8 +7,12 @@ export type GroceryCategory =
   | "Dairy"
   | "Bakery"
   | "Pantry"
-  | "Snacks";
+  | "Snacks"
+  | "Grains & Pulses"
+  | "Spices"
+  | "Household";
 export type GroceryPriority = "low" | "medium" | "high";
+export type GroceryUnit = "pcs" | "kg" | "liter";
 export type GroupRole = "owner" | "member";
 
 export type GroceryItem = {
@@ -18,6 +22,8 @@ export type GroceryItem = {
   name: string;
   category: GroceryCategory;
   quantity: number;
+  unit: GroceryUnit;
+  price_etb: number;
   purchased: boolean;
   priority: GroceryPriority;
   updated_at?: number;
@@ -46,6 +52,8 @@ export type CreateItemInput = {
   name: string;
   category: GroceryCategory;
   quantity: number;
+  unit: GroceryUnit;
+  price_etb: number;
   priority: GroceryPriority;
 };
 
@@ -306,6 +314,8 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
           name: input.name,
           category: input.category,
           quantity: normalizeQuantity(input.quantity),
+          unit: input.unit,
+          price_etb: Math.max(0, Math.round(input.price_etb || 0)),
           priority: input.priority,
         }),
       });
