@@ -2,6 +2,7 @@ import {
   handleApiError,
   parseJsonBody,
   requireAuth,
+  resolveAuthorizedGroupId,
 } from "@/lib/server/api-helpers";
 import { createGroceryItem, listGroceryItems } from "@/lib/server/db-actions";
 
@@ -10,8 +11,16 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
 
   try {
-    const items = await listGroceryItems();
-    return Response.json({ items });
+    const url = new URL(request.url);
+    const requestedGroupId = url.searchParams.get("groupId");
+    const groupAuth = await resolveAuthorizedGroupId(
+      auth.userId,
+      requestedGroupId
+    );
+    if (!groupAuth.ok) return groupAuth.response;
+
+    const items = await listGroceryItems(groupAuth.groupId);
+    return Response.json({ items, groupId: groupAuth.groupId });
   } catch (error) {
     return handleApiError("GET /api/items", error, "Failed to fetch items");
   }
@@ -24,7 +33,14 @@ export async function POST(request: Request) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
-  const { name, category, quantity, priority } = parsed.data;
+  const { name, category, quantity, priority, groupId } = parsed.data;
+
+  if (groupId !== undefined && typeof groupId !== "string") {
+    return Response.json(
+      { error: "groupId must be a string." },
+      { status: 400 }
+    );
+  }
 
   if (
     typeof name !== "string" ||
@@ -52,7 +68,12 @@ export async function POST(request: Request) {
   }
 
   try {
+    const groupAuth = await resolveAuthorizedGroupId(auth.userId, groupId);
+    if (!groupAuth.ok) return groupAuth.response;
+
     const item = await createGroceryItem({
+      groupId: groupAuth.groupId,
+      userId: auth.userId,
       name,
       category,
       quantity: normalizedQuantity,

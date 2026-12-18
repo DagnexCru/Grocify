@@ -1,4 +1,5 @@
 import ClearCompletedButton from "@/components/insights/ClearCompletedButton";
+import GroupSharingCard from "@/components/insights/GroupSharingCard";
 import InsightsCategorySection from "@/components/insights/InsightsCategorySection";
 import InsightsPrioritySection from "@/components/insights/InsightsPrioritySection";
 import InsightsStatsSection from "@/components/insights/InsightsStatsSection";
@@ -14,7 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 cssInterop(SafeAreaView, { className: "style" });
 
 export default function InsightsScreen() {
-  const loadItems = useGroceryStore((state) => state.loadItems);
+  const loadWorkspace = useGroceryStore((state) => state.loadWorkspace);
   const isDark = useColorScheme() === "dark";
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -22,7 +23,7 @@ export default function InsightsScreen() {
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      await loadItems();
+      await loadWorkspace();
     } finally {
       setIsRefreshing(false);
     }
@@ -50,6 +51,7 @@ export default function InsightsScreen() {
         }
       >
         <UserProfile />
+        <GroupSharingCard />
         <InsightsStatsSection />
         <InsightsCategorySection />
         <InsightsPrioritySection />

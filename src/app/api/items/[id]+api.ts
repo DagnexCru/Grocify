@@ -1,10 +1,13 @@
 import {
+  forbiddenResponse,
   handleApiError,
   parseJsonBody,
   requireAuth,
 } from "@/lib/server/api-helpers";
 import {
   deleteGroceryItem,
+  getGroceryItemById,
+  isGroupMember,
   setGroceryItemPurchased,
   updateGroceryItemQuantity,
 } from "@/lib/server/db-actions";
@@ -43,10 +46,26 @@ export async function PATCH(request: Request, { id }: { id: string }) {
   }
 
   try {
+    const existing = await getGroceryItemById(id);
+    if (!existing) {
+      return Response.json({ error: "Item not found." }, { status: 404 });
+    }
+
+    if (
+      !existing.group_id ||
+      !(await isGroupMember(existing.group_id, auth.userId))
+    ) {
+      return forbiddenResponse();
+    }
+
     const item =
       quantity !== undefined
-        ? await updateGroceryItemQuantity(id, quantity)
-        : await setGroceryItemPurchased(id, purchased as boolean);
+        ? await updateGroceryItemQuantity(id, existing.group_id, quantity)
+        : await setGroceryItemPurchased(
+            id,
+            existing.group_id,
+            purchased as boolean
+          );
 
     if (!item) {
       return Response.json({ error: "Item not found." }, { status: 404 });
@@ -63,7 +82,19 @@ export async function DELETE(request: Request, { id }: { id: string }) {
   if (!auth.ok) return auth.response;
 
   try {
-    const deleted = await deleteGroceryItem(id);
+    const existing = await getGroceryItemById(id);
+    if (!existing) {
+      return Response.json({ error: "Item not found." }, { status: 404 });
+    }
+
+    if (
+      !existing.group_id ||
+      !(await isGroupMember(existing.group_id, auth.userId))
+    ) {
+      return forbiddenResponse();
+    }
+
+    const deleted = await deleteGroceryItem(id, existing.group_id);
 
     if (!deleted.length) {
       return Response.json({ error: "Item not found." }, { status: 404 });

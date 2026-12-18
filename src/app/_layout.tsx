@@ -1,10 +1,10 @@
 import "../../global.css";
-import { setAuthTokenGetter } from "@/store/grocery-store";
+import { setAuthTokenGetter, useGroceryStore } from "@/store/grocery-store";
 import { ClerkProvider, useAuth, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Sentry from "@sentry/react-native";
 import { Stack } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
@@ -29,6 +29,7 @@ function RootNavigator() {
     treatPendingAsSignedOut: false,
   });
   const { user } = useUser();
+  const loadedUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -44,8 +45,17 @@ function RootNavigator() {
         email,
         username: user.fullName ?? undefined,
       });
+
+      if (loadedUserIdRef.current !== user.id) {
+        loadedUserIdRef.current = user.id;
+        void useGroceryStore.getState().loadWorkspace();
+      }
     } else {
       Sentry.setUser(null);
+      if (loadedUserIdRef.current !== null) {
+        loadedUserIdRef.current = null;
+        useGroceryStore.getState().resetStore();
+      }
     }
   }, [getToken, isLoaded, isSignedIn, user]);
 

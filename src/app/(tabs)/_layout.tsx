@@ -1,15 +1,8 @@
-import { useGroceryStore } from "@/store/grocery-store";
 import { NativeTabs } from "expo-router/native-tabs";
-import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 
 export default function TabsLayout() {
   const isDark = useColorScheme() === "dark";
-  const loadItems = useGroceryStore((state) => state.loadItems);
-
-  useEffect(() => {
-    void loadItems();
-  }, [loadItems]);
 
   const tintColor = isDark ? "#34D399" : "#15803D";
 

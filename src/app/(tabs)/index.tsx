@@ -23,6 +23,7 @@ export default function ListScreen() {
   const isLoading = useGroceryStore((state) => state.isLoading);
   const error = useGroceryStore((state) => state.error);
   const loadItems = useGroceryStore((state) => state.loadItems);
+  const loadWorkspace = useGroceryStore((state) => state.loadWorkspace);
 
   const isDark = useColorScheme() === "dark";
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -36,7 +37,7 @@ export default function ListScreen() {
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      await loadItems();
+      await loadWorkspace();
     } finally {
       setIsRefreshing(false);
     }
