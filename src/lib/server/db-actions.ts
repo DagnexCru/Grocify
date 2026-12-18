@@ -279,6 +279,29 @@ export const joinGroupByInviteCode = async (
   };
 };
 
+/** Removes a user from a group unless it is their only remaining group. */
+export const leaveGroup = async (
+  groupId: string,
+  userId: string
+): Promise<{ ok: true } | { ok: false; reason: "last_group" }> => {
+  const memberships = await db
+    .select({ group_id: groupMembers.group_id })
+    .from(groupMembers)
+    .where(eq(groupMembers.user_id, userId));
+
+  if (memberships.length <= 1) {
+    return { ok: false, reason: "last_group" };
+  }
+
+  await db
+    .delete(groupMembers)
+    .where(
+      and(eq(groupMembers.group_id, groupId), eq(groupMembers.user_id, userId))
+    );
+
+  return { ok: true };
+};
+
 /** Returns raw membership rows for a group ordered with owners first. */
 export const listGroupMembershipRows = async (groupId: string) => {
   return db
@@ -350,6 +373,9 @@ export const updateGroceryItemFields = async (
   id: string,
   groupId: string,
   updates: {
+    name?: string;
+    category?: string;
+    priority?: string;
     quantity?: number;
     purchased?: boolean;
     price_etb?: number;
@@ -357,6 +383,9 @@ export const updateGroceryItemFields = async (
   }
 ) => {
   const patch: {
+    name?: string;
+    category?: string;
+    priority?: GroceryPriority;
     quantity?: number;
     purchased?: boolean;
     price_etb?: number;
@@ -366,6 +395,19 @@ export const updateGroceryItemFields = async (
     updated_at: Date.now(),
   };
 
+  if (updates.name !== undefined) {
+    const trimmed = updates.name.trim();
+    if (!trimmed) throw new Error("Item name cannot be empty.");
+    patch.name = trimmed;
+  }
+  if (updates.category !== undefined) {
+    const trimmed = updates.category.trim();
+    if (!trimmed) throw new Error("Item category cannot be empty.");
+    patch.category = trimmed;
+  }
+  if (updates.priority !== undefined) {
+    patch.priority = normalizePriority(updates.priority);
+  }
   if (updates.quantity !== undefined) {
     patch.quantity = normalizeQuantity(updates.quantity);
   }

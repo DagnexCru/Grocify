@@ -1,3 +1,4 @@
+import EditItemModal from "@/components/list/EditItemModal";
 import { GroceryItem, GroceryPriority, useGroceryStore } from "@/store/grocery-store";
 import { FontAwesome6 } from "@expo/vector-icons";
 import { useState } from "react";
@@ -23,6 +24,7 @@ export default function PendingItemCard({ item }: { item: GroceryItem }) {
 
   const isDark = useColorScheme() === "dark";
   const [isMutating, setIsMutating] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   const stepperIconColor = isDark ? "#A7C4B5" : "#3B5A4A";
   const trashIconColor = isDark ? "#F87171" : "#D45F58";
@@ -128,17 +130,38 @@ export default function PendingItemCard({ item }: { item: GroceryItem }) {
           </View>
         </View>
 
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`Delete ${item.name}`}
-          activeOpacity={0.75}
-          disabled={isMutating}
-          className="h-9 w-9 items-center justify-center rounded-xl bg-destructive"
-          onPress={() => runMutation(() => removeItem(item.id))}
-        >
-          <FontAwesome6 name="trash" size={13} color={trashIconColor} />
-        </TouchableOpacity>
+        <View className="gap-2">
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${item.name}`}
+            activeOpacity={0.75}
+            disabled={isMutating}
+            className="h-9 w-9 items-center justify-center rounded-xl bg-secondary"
+            onPress={() => setIsEditOpen(true)}
+          >
+            <FontAwesome6 name="pen" size={12} color={stepperIconColor} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${item.name}`}
+            activeOpacity={0.75}
+            disabled={isMutating}
+            className="h-9 w-9 items-center justify-center rounded-xl bg-destructive"
+            onPress={() => runMutation(() => removeItem(item.id))}
+          >
+            <FontAwesome6 name="trash" size={13} color={trashIconColor} />
+          </TouchableOpacity>
+        </View>
       </View>
+
+      {isEditOpen ? (
+        <EditItemModal
+          item={item}
+          visible={isEditOpen}
+          onClose={() => setIsEditOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }

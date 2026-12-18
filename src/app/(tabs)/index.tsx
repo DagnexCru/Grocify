@@ -21,6 +21,8 @@ cssInterop(SafeAreaView, { className: "style" });
 export default function ListScreen() {
   const items = useGroceryStore((state) => state.items);
   const isLoading = useGroceryStore((state) => state.isLoading);
+  const isOffline = useGroceryStore((state) => state.isOffline);
+  const pendingSyncCount = useGroceryStore((state) => state.pendingSyncCount);
   const error = useGroceryStore((state) => state.error);
   const loadItems = useGroceryStore((state) => state.loadItems);
   const loadWorkspace = useGroceryStore((state) => state.loadWorkspace);
@@ -67,6 +69,28 @@ export default function ListScreen() {
         ListHeaderComponent={
           <View className="gap-3.5">
             <ListHeroCard />
+
+            {isOffline || pendingSyncCount > 0 ? (
+              <View className="flex-row items-center justify-between gap-3 rounded-2xl border border-border bg-secondary px-4 py-3">
+                <Text className="flex-1 text-xs font-semibold text-secondary-foreground">
+                  {isOffline
+                    ? "Offline mode · Showing saved list"
+                    : "Pending changes waiting to sync"}
+                  {pendingSyncCount > 0
+                    ? ` (${pendingSyncCount} pending)`
+                    : ""}
+                </Text>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => void handleRefresh()}
+                  className="rounded-xl bg-primary px-3 py-1.5"
+                >
+                  <Text className="text-xs font-bold text-primary-foreground">
+                    Sync
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
             {error ? (
               <View className="flex-row items-center justify-between gap-3 rounded-2xl border border-destructive-foreground/30 bg-destructive px-4 py-3">

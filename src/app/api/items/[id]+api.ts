@@ -18,9 +18,13 @@ export async function PATCH(request: Request, { id }: { id: string }) {
   const parsed = await parseJsonBody(request);
   if (!parsed.ok) return parsed.response;
 
-  const { quantity, purchased, price_etb, unit } = parsed.data;
+  const { name, category, priority, quantity, purchased, price_etb, unit } =
+    parsed.data;
 
   if (
+    name === undefined &&
+    category === undefined &&
+    priority === undefined &&
     quantity === undefined &&
     purchased === undefined &&
     price_etb === undefined &&
@@ -28,6 +32,33 @@ export async function PATCH(request: Request, { id }: { id: string }) {
   ) {
     return Response.json(
       { error: "Provide at least one field to update." },
+      { status: 400 }
+    );
+  }
+
+  if (name !== undefined && (typeof name !== "string" || !name.trim())) {
+    return Response.json(
+      { error: "Item name must be a non-empty string." },
+      { status: 400 }
+    );
+  }
+
+  if (
+    category !== undefined &&
+    (typeof category !== "string" || !category.trim())
+  ) {
+    return Response.json(
+      { error: "Category must be a non-empty string." },
+      { status: 400 }
+    );
+  }
+
+  if (
+    priority !== undefined &&
+    (typeof priority !== "string" || !priority.trim())
+  ) {
+    return Response.json(
+      { error: "Priority must be a non-empty string." },
       { status: 400 }
     );
   }
@@ -86,6 +117,9 @@ export async function PATCH(request: Request, { id }: { id: string }) {
     }
 
     const item = await updateGroceryItemFields(id, existing.group_id, {
+      name: name as string | undefined,
+      category: category as string | undefined,
+      priority: priority as string | undefined,
       quantity: quantity as number | undefined,
       purchased: purchased as boolean | undefined,
       price_etb: price_etb as number | undefined,

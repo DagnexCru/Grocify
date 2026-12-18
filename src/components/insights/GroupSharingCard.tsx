@@ -5,6 +5,7 @@ import { cssInterop } from "nativewind";
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -30,6 +31,7 @@ export default function GroupSharingCard() {
   const setActiveGroup = useGroceryStore((state) => state.setActiveGroup);
   const createGroup = useGroceryStore((state) => state.createGroup);
   const joinGroup = useGroceryStore((state) => state.joinGroup);
+  const leaveGroup = useGroceryStore((state) => state.leaveGroup);
   const fetchGroupMembers = useGroceryStore((state) => state.fetchGroupMembers);
 
   const isDark = useColorScheme() === "dark";
@@ -65,6 +67,24 @@ export default function GroupSharingCard() {
     } catch {
       // User dismissed share sheet.
     }
+  };
+
+  const handleLeaveGroup = () => {
+    if (!activeGroup || groups.length <= 1) return;
+    Alert.alert(
+      "Leave Group",
+      `Are you sure you want to leave "${activeGroup.name}"?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: () => {
+            void leaveGroup(activeGroup.id);
+          },
+        },
+      ]
+    );
   };
 
   const handleOpenMembers = async () => {
@@ -251,6 +271,23 @@ export default function GroupSharingCard() {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {groups.length > 1 && activeGroup ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleLeaveGroup}
+            className="mt-2.5 flex-row items-center justify-center gap-2 rounded-2xl bg-destructive py-2.5"
+          >
+            <FontAwesome6
+              name="right-from-bracket"
+              size={12}
+              color={isDark ? "#F87171" : "#D45F58"}
+            />
+            <Text className="text-xs font-bold text-destructive-foreground">
+              Leave &ldquo;{activeGroup.name}&rdquo;
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Create / Join Group Modal */}

@@ -1,3 +1,13 @@
+import {
+  clearAllOfflineCache,
+  enqueueOfflineMutation,
+  readCachedGroups,
+  readCachedItems,
+  readOfflineQueue,
+  writeCachedGroups,
+  writeCachedItems,
+  writeOfflineQueue,
+} from "@/lib/offline-cache";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { create } from "zustand";
@@ -101,21 +111,48 @@ async function persistGroupId(groupId: string | null): Promise<void> {
   }
 }
 
+function isNetworkError(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (!(error instanceof Error)) return false;
+  const msg = error.message.toLowerCase();
+  return (
+    msg.includes("network request failed") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("fetch failed") ||
+    msg.includes("failed to connect") ||
+    msg.includes("connectexception") ||
+    msg.includes("econnrefused") ||
+    msg.includes("enetunreach") ||
+    msg.includes("networkerror") ||
+    msg.includes("aborted") ||
+    msg.includes("timeout") ||
+    msg.includes("offline")
+  );
+}
+
 type GroceryStore = {
   items: GroceryItem[];
   groups: GroceryGroup[];
   activeGroupId: string | null;
   isLoading: boolean;
   isGroupsLoading: boolean;
+  isOffline: boolean;
+  pendingSyncCount: number;
   error: string | null;
   loadWorkspace: () => Promise<void>;
   loadGroups: () => Promise<string | null>;
   setActiveGroup: (groupId: string) => Promise<void>;
   createGroup: (name: string) => Promise<GroceryGroup>;
   joinGroup: (inviteCode: string) => Promise<GroceryGroup>;
+  leaveGroup: (groupId: string) => Promise<void>;
   fetchGroupMembers: (groupId: string) => Promise<GroupMember[]>;
+  syncPendingQueue: () => Promise<void>;
   loadItems: (groupIdOverride?: string) => Promise<void>;
   addItem: (input: CreateItemInput) => Promise<GroceryItem | void>;
+  updateItem: (
+    id: string,
+    updates: Partial<CreateItemInput>
+  ) => Promise<GroceryItem | void>;
   updateQuantity: (id: string, quantity: number) => Promise<void>;
   togglePurchased: (id: string) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
@@ -147,14 +184,35 @@ export function setAuthTokenGetter(
 
 /** Sends a JSON API request, extracting server error messages before throwing. */
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = authTokenGetter ? await authTokenGetter() : null;
+  let token: string | null = null;
+  if (authTokenGetter) {
+    try {
+      token = await authTokenGetter();
+    } catch {
+      token = null;
+    }
+  }
+
   const headers = new Headers(init?.headers);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
   const targetUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
-  const res = await fetch(targetUrl, { ...init, headers });
+
+  let res: Response;
+  try {
+    res = await fetch(targetUrl, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
   let raw: unknown = null;
 
   try {
@@ -184,10 +242,85 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
   activeGroupId: null,
   isLoading: false,
   isGroupsLoading: false,
+  isOffline: false,
+  pendingSyncCount: 0,
   error: null,
+
+  syncPendingQueue: async () => {
+    const queue = await readOfflineQueue();
+    set({ pendingSyncCount: queue.length });
+    if (queue.length === 0) return;
+
+    const tempIdMap = new Map<string, string>();
+    const remaining = [...queue];
+
+    for (const mutation of queue) {
+      try {
+        if (mutation.type === "add") {
+          const payload = await requestJson<ItemResponse>("/api/items", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              groupId: mutation.groupId,
+              name: mutation.input.name,
+              category: mutation.input.category,
+              quantity: normalizeQuantity(mutation.input.quantity),
+              unit: mutation.input.unit,
+              price_etb: Math.max(0, Math.round(mutation.input.price_etb || 0)),
+              priority: mutation.input.priority,
+            }),
+          });
+          tempIdMap.set(mutation.tempId, payload.item.id);
+        } else if (mutation.type === "update") {
+          const targetId = tempIdMap.get(mutation.itemId) ?? mutation.itemId;
+          await requestJson<ItemResponse>(`/api/items/${targetId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(mutation.updates),
+          });
+        } else if (mutation.type === "delete") {
+          const targetId = tempIdMap.get(mutation.itemId) ?? mutation.itemId;
+          await requestJson<OkResponse>(`/api/items/${targetId}`, {
+            method: "DELETE",
+          });
+        } else if (mutation.type === "clearPurchased") {
+          await requestJson<OkResponse>("/api/items/clear-purchased", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ groupId: mutation.groupId }),
+          });
+        }
+
+        remaining.shift();
+        await writeOfflineQueue(remaining);
+        set({ pendingSyncCount: remaining.length, isOffline: false });
+      } catch (error) {
+        if (isNetworkError(error)) {
+          set({ isOffline: true });
+          break;
+        }
+        // Drop non-retryable 4xx/server errors so the queue does not stall forever.
+        remaining.shift();
+        await writeOfflineQueue(remaining);
+        set({ pendingSyncCount: remaining.length });
+      }
+    }
+  },
 
   loadGroups: async () => {
     set({ isGroupsLoading: true });
+    if (get().groups.length === 0) {
+      const cachedGroups = await readCachedGroups();
+      if (cachedGroups.length > 0) {
+        const savedId = await readSavedGroupId();
+        const resolved =
+          savedId && cachedGroups.some((g) => g.id === savedId)
+            ? savedId
+            : cachedGroups[0].id;
+        set({ groups: cachedGroups, activeGroupId: resolved });
+      }
+    }
+
     try {
       const payload = await requestJson<GroupsResponse>("/api/groups");
       const groups = payload.groups;
@@ -200,10 +333,15 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
           ? preferredId
           : (groups[0]?.id ?? null);
 
-      set({ groups, activeGroupId: resolvedId });
+      set({ groups, activeGroupId: resolvedId, isOffline: false });
+      await writeCachedGroups(groups);
       await persistGroupId(resolvedId);
       return resolvedId;
     } catch (error) {
+      if (isNetworkError(error)) {
+        set({ isOffline: true });
+        return get().activeGroupId;
+      }
       console.error("Error loading groups:", error);
       set({ error: getErrorMessage(error) });
       return get().activeGroupId;
@@ -213,6 +351,7 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
   },
 
   loadWorkspace: async () => {
+    await get().syncPendingQueue();
     const groupId = await get().loadGroups();
     if (groupId) {
       await get().loadItems(groupId);
@@ -221,7 +360,8 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
 
   setActiveGroup: async (groupId) => {
     if (!groupId || groupId === get().activeGroupId) return;
-    set({ activeGroupId: groupId, items: [], error: null });
+    const cached = await readCachedItems(groupId);
+    set({ activeGroupId: groupId, items: cached, error: null });
     await persistGroupId(groupId);
     await get().loadItems(groupId);
   },
@@ -234,12 +374,15 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
     });
 
     const created = payload.group;
-    set((state) => ({
-      groups: [...state.groups, created],
+    const nextGroups = [...get().groups, created];
+    set({
+      groups: nextGroups,
       activeGroupId: created.id,
       items: [],
       error: null,
-    }));
+      isOffline: false,
+    });
+    await writeCachedGroups(nextGroups);
     await persistGroupId(created.id);
     return created;
   },
@@ -252,17 +395,19 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
     });
 
     const joined = payload.group;
-    set((state) => {
-      const exists = state.groups.some((g) => g.id === joined.id);
-      return {
-        groups: exists
-          ? state.groups.map((g) => (g.id === joined.id ? joined : g))
-          : [...state.groups, joined],
-        activeGroupId: joined.id,
-        items: [],
-        error: null,
-      };
+    const exists = get().groups.some((g) => g.id === joined.id);
+    const nextGroups = exists
+      ? get().groups.map((g) => (g.id === joined.id ? joined : g))
+      : [...get().groups, joined];
+
+    set({
+      groups: nextGroups,
+      activeGroupId: joined.id,
+      items: [],
+      error: null,
+      isOffline: false,
     });
+    await writeCachedGroups(nextGroups);
     await persistGroupId(joined.id);
     await get().loadItems(joined.id);
     return joined;
@@ -275,10 +420,43 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
     return payload.members;
   },
 
+  leaveGroup: async (groupId) => {
+    await requestJson<OkResponse>(
+      `/api/groups/${encodeURIComponent(groupId)}/leave`,
+      { method: "POST" }
+    );
+
+    const remaining = get().groups.filter((g) => g.id !== groupId);
+    const nextActiveId =
+      get().activeGroupId === groupId
+        ? (remaining[0]?.id ?? null)
+        : get().activeGroupId;
+
+    set({
+      groups: remaining,
+      activeGroupId: nextActiveId,
+      items: get().activeGroupId === groupId ? [] : get().items,
+      error: null,
+    });
+    await writeCachedGroups(remaining);
+    await persistGroupId(nextActiveId);
+    if (nextActiveId) {
+      await get().loadItems(nextActiveId);
+    }
+  },
+
   loadItems: async (groupIdOverride) => {
     set({ isLoading: true, error: null });
+    let targetGroupId = groupIdOverride ?? get().activeGroupId;
+
+    if (targetGroupId && get().items.length === 0) {
+      const cached = await readCachedItems(targetGroupId);
+      if (cached.length > 0) {
+        set({ items: cached });
+      }
+    }
+
     try {
-      let targetGroupId = groupIdOverride ?? get().activeGroupId;
       if (!targetGroupId) {
         targetGroupId = await get().loadGroups();
       }
@@ -286,11 +464,20 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
         ? `?groupId=${encodeURIComponent(targetGroupId)}`
         : "";
       const payload = await requestJson<ItemsResponse>(`/api/items${query}`);
-      set((state) => ({
+      const resolvedGroupId = targetGroupId ?? payload.groupId ?? null;
+      set({
         items: payload.items,
-        activeGroupId: state.activeGroupId ?? payload.groupId ?? null,
-      }));
+        activeGroupId: get().activeGroupId ?? resolvedGroupId,
+        isOffline: false,
+      });
+      if (resolvedGroupId) {
+        await writeCachedItems(resolvedGroupId, payload.items);
+      }
     } catch (error) {
+      if (isNetworkError(error)) {
+        set({ isOffline: true, error: null });
+        return;
+      }
       console.error("Error loading items:", error);
       set({ error: getErrorMessage(error) });
     } finally {
@@ -300,37 +487,150 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
 
   addItem: async (input) => {
     set({ error: null });
-    try {
-      let targetGroupId = get().activeGroupId;
-      if (!targetGroupId) {
-        targetGroupId = await get().loadGroups();
-      }
+    let targetGroupId = get().activeGroupId;
+    if (!targetGroupId) {
+      targetGroupId = await get().loadGroups();
+    }
+    if (!targetGroupId) return;
 
+    const normalizedQty = normalizeQuantity(input.quantity);
+    const normalizedPrice = Math.max(0, Math.round(input.price_etb || 0));
+    const tempId = `offline-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticItem: GroceryItem = {
+      id: tempId,
+      group_id: targetGroupId,
+      name: input.name.trim(),
+      category: input.category,
+      quantity: normalizedQty,
+      unit: input.unit,
+      price_etb: normalizedPrice,
+      purchased: false,
+      priority: input.priority,
+      updated_at: Date.now(),
+    };
+
+    const nextItems = [optimisticItem, ...get().items];
+    set({ items: nextItems });
+    await writeCachedItems(targetGroupId, nextItems);
+
+    try {
       const payload = await requestJson<ItemResponse>("/api/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          groupId: targetGroupId ?? undefined,
+          groupId: targetGroupId,
           name: input.name,
           category: input.category,
-          quantity: normalizeQuantity(input.quantity),
+          quantity: normalizedQty,
           unit: input.unit,
-          price_etb: Math.max(0, Math.round(input.price_etb || 0)),
+          price_etb: normalizedPrice,
           priority: input.priority,
         }),
       });
 
-      set((state) => ({ items: [payload.item, ...state.items] }));
+      const syncedItems = get().items.map((item) =>
+        item.id === tempId ? payload.item : item
+      );
+      set({ items: syncedItems, isOffline: false });
+      await writeCachedItems(targetGroupId, syncedItems);
       return payload.item;
     } catch (error) {
+      if (isNetworkError(error)) {
+        const count = await enqueueOfflineMutation({
+          id: `mut-${Date.now()}`,
+          type: "add",
+          groupId: targetGroupId,
+          tempId,
+          input: {
+            ...input,
+            quantity: normalizedQty,
+            price_etb: normalizedPrice,
+          },
+          createdAt: Date.now(),
+        });
+        set({ isOffline: true, pendingSyncCount: count, error: null });
+        return optimisticItem;
+      }
       console.error("Error adding item:", error);
       set({ error: getErrorMessage(error) });
+    }
+  },
+
+  updateItem: async (id, updates) => {
+    set({ error: null });
+    const body: Record<string, unknown> = {};
+    if (updates.name !== undefined) body.name = updates.name.trim();
+    if (updates.category !== undefined) body.category = updates.category;
+    if (updates.priority !== undefined) body.priority = updates.priority;
+    if (updates.unit !== undefined) body.unit = updates.unit;
+    if (updates.quantity !== undefined) {
+      body.quantity = normalizeQuantity(updates.quantity);
+    }
+    if (updates.price_etb !== undefined) {
+      body.price_etb = Math.max(0, Math.round(updates.price_etb));
+    }
+
+    const optimisticItems = get().items.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            ...(updates.name !== undefined ? { name: updates.name.trim() } : {}),
+            ...(updates.category !== undefined ? { category: updates.category } : {}),
+            ...(updates.priority !== undefined ? { priority: updates.priority } : {}),
+            ...(updates.unit !== undefined ? { unit: updates.unit } : {}),
+            ...(updates.quantity !== undefined
+              ? { quantity: normalizeQuantity(updates.quantity) }
+              : {}),
+            ...(updates.price_etb !== undefined
+              ? { price_etb: Math.max(0, Math.round(updates.price_etb)) }
+              : {}),
+            updated_at: Date.now(),
+          }
+        : item
+    );
+    set({ items: optimisticItems });
+    const groupId = get().activeGroupId;
+    if (groupId) await writeCachedItems(groupId, optimisticItems);
+
+    try {
+      const payload = await requestJson<ItemResponse>(`/api/items/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      const syncedItems = get().items.map((item) =>
+        item.id === id ? payload.item : item
+      );
+      set({ items: syncedItems, isOffline: false });
+      if (groupId) await writeCachedItems(groupId, syncedItems);
+      return payload.item;
+    } catch (error) {
+      if (isNetworkError(error)) {
+        const count = await enqueueOfflineMutation({
+          id: `mut-${Date.now()}`,
+          type: "update",
+          itemId: id,
+          updates,
+          createdAt: Date.now(),
+        });
+        set({ isOffline: true, pendingSyncCount: count, error: null });
+        return optimisticItems.find((item) => item.id === id);
+      }
+      throw error;
     }
   },
 
   updateQuantity: async (id, quantity) => {
     const nextQuantity = normalizeQuantity(quantity);
     set({ error: null });
+
+    const optimisticItems = get().items.map((item) =>
+      item.id === id ? { ...item, quantity: nextQuantity } : item
+    );
+    set({ items: optimisticItems });
+    const groupId = get().activeGroupId;
+    if (groupId) await writeCachedItems(groupId, optimisticItems);
 
     try {
       const payload = await requestJson<ItemResponse>(`/api/items/${id}`, {
@@ -339,10 +639,23 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
         body: JSON.stringify({ quantity: nextQuantity }),
       });
 
-      set((state) => ({
-        items: state.items.map((item) => (item.id === id ? payload.item : item)),
-      }));
+      const syncedItems = get().items.map((item) =>
+        item.id === id ? payload.item : item
+      );
+      set({ items: syncedItems, isOffline: false });
+      if (groupId) await writeCachedItems(groupId, syncedItems);
     } catch (error) {
+      if (isNetworkError(error)) {
+        const count = await enqueueOfflineMutation({
+          id: `mut-${Date.now()}`,
+          type: "update",
+          itemId: id,
+          updates: { quantity: nextQuantity },
+          createdAt: Date.now(),
+        });
+        set({ isOffline: true, pendingSyncCount: count, error: null });
+        return;
+      }
       console.error("Error updating quantity:", error);
       set({ error: getErrorMessage(error) });
     }
@@ -355,6 +668,13 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
     const nextPurchased = !currentItem.purchased;
     set({ error: null });
 
+    const optimisticItems = get().items.map((item) =>
+      item.id === id ? { ...item, purchased: nextPurchased } : item
+    );
+    set({ items: optimisticItems });
+    const groupId = get().activeGroupId;
+    if (groupId) await writeCachedItems(groupId, optimisticItems);
+
     try {
       const payload = await requestJson<ItemResponse>(`/api/items/${id}`, {
         method: "PATCH",
@@ -362,10 +682,23 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
         body: JSON.stringify({ purchased: nextPurchased }),
       });
 
-      set((state) => ({
-        items: state.items.map((item) => (item.id === id ? payload.item : item)),
-      }));
+      const syncedItems = get().items.map((item) =>
+        item.id === id ? payload.item : item
+      );
+      set({ items: syncedItems, isOffline: false });
+      if (groupId) await writeCachedItems(groupId, syncedItems);
     } catch (error) {
+      if (isNetworkError(error)) {
+        const count = await enqueueOfflineMutation({
+          id: `mut-${Date.now()}`,
+          type: "update",
+          itemId: id,
+          updates: { purchased: nextPurchased },
+          createdAt: Date.now(),
+        });
+        set({ isOffline: true, pendingSyncCount: count, error: null });
+        return;
+      }
       console.error("Error toggling purchased:", error);
       set({ error: getErrorMessage(error) });
     }
@@ -373,12 +706,25 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
 
   removeItem: async (id) => {
     set({ error: null });
+    const optimisticItems = get().items.filter((item) => item.id !== id);
+    set({ items: optimisticItems });
+    const groupId = get().activeGroupId;
+    if (groupId) await writeCachedItems(groupId, optimisticItems);
+
     try {
       await requestJson<OkResponse>(`/api/items/${id}`, { method: "DELETE" });
-      set((state) => ({
-        items: state.items.filter((item) => item.id !== id),
-      }));
+      set({ isOffline: false });
     } catch (error) {
+      if (isNetworkError(error)) {
+        const count = await enqueueOfflineMutation({
+          id: `mut-${Date.now()}`,
+          type: "delete",
+          itemId: id,
+          createdAt: Date.now(),
+        });
+        set({ isOffline: true, pendingSyncCount: count, error: null });
+        return;
+      }
       console.error("Error removing item:", error);
       set({ error: getErrorMessage(error) });
     }
@@ -386,17 +732,29 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
 
   clearPurchased: async () => {
     set({ error: null });
+    const targetGroupId = get().activeGroupId;
+    const optimisticItems = get().items.filter((item) => !item.purchased);
+    set({ items: optimisticItems });
+    if (targetGroupId) await writeCachedItems(targetGroupId, optimisticItems);
+
     try {
-      const targetGroupId = get().activeGroupId;
       await requestJson<OkResponse>("/api/items/clear-purchased", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ groupId: targetGroupId ?? undefined }),
       });
-      set((state) => ({
-        items: state.items.filter((item) => !item.purchased),
-      }));
+      set({ isOffline: false });
     } catch (error) {
+      if (isNetworkError(error) && targetGroupId) {
+        const count = await enqueueOfflineMutation({
+          id: `mut-${Date.now()}`,
+          type: "clearPurchased",
+          groupId: targetGroupId,
+          createdAt: Date.now(),
+        });
+        set({ isOffline: true, pendingSyncCount: count, error: null });
+        return;
+      }
       console.error("Error clearing purchased:", error);
       set({ error: getErrorMessage(error) });
     }
@@ -409,8 +767,11 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
       activeGroupId: null,
       isLoading: false,
       isGroupsLoading: false,
+      isOffline: false,
+      pendingSyncCount: 0,
       error: null,
     });
     void persistGroupId(null);
+    void clearAllOfflineCache();
   },
 }));
