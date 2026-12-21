@@ -1,10 +1,16 @@
 import {
+  GROCERY_CATEGORIES,
+  GROCERY_PRIORITIES,
+  GROCERY_UNITS,
+} from "@/constants/grocery";
+import { validateGroceryItemForm } from "@/lib/validation/grocery";
+import { useGroceryStore } from "@/store/grocery-store";
+import type {
   GroceryCategory,
   GroceryItem,
   GroceryPriority,
   GroceryUnit,
-  useGroceryStore,
-} from "@/store/grocery-store";
+} from "@/types/grocery";
 import { FontAwesome6 } from "@expo/vector-icons";
 import { useState } from "react";
 import {
@@ -20,20 +26,6 @@ import {
   useColorScheme,
   View,
 } from "react-native";
-
-const categories: GroceryCategory[] = [
-  "Produce",
-  "Grains & Pulses",
-  "Spices",
-  "Dairy",
-  "Bakery",
-  "Pantry",
-  "Snacks",
-  "Household",
-];
-
-const units: GroceryUnit[] = ["pcs", "kg", "liter"];
-const priorities: GroceryPriority[] = ["low", "medium", "high"];
 
 type EditItemModalProps = {
   item: GroceryItem;
@@ -68,21 +60,9 @@ export default function EditItemModal({
   const handleSave = async () => {
     if (isSaving) return;
 
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      setError("Please enter an item name.");
-      return;
-    }
-
-    const parsedQty = Number(quantity || "1");
-    if (!Number.isFinite(parsedQty) || parsedQty < 1) {
-      setError("Quantity must be at least 1.");
-      return;
-    }
-
-    const parsedPrice = Number(priceEtb);
-    if (!priceEtb.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      setError("Please enter a valid price in ETB (greater than 0).");
+    const validation = validateGroceryItemForm({ name, quantity, priceEtb });
+    if (!validation.ok) {
+      setError(validation.message);
       return;
     }
 
@@ -90,9 +70,9 @@ export default function EditItemModal({
     setIsSaving(true);
     try {
       await updateItem(item.id, {
-        name: trimmedName,
-        quantity: Math.max(1, Math.floor(parsedQty)),
-        price_etb: Math.round(parsedPrice),
+        name: validation.name,
+        quantity: validation.quantity,
+        price_etb: validation.price_etb,
         unit,
         category,
         priority,
@@ -193,7 +173,7 @@ export default function EditItemModal({
                 Unit
               </Text>
               <View className="mt-1.5 flex-row gap-2">
-                {units.map((u) => {
+                {GROCERY_UNITS.map((u) => {
                   const active = u === unit;
                   return (
                     <TouchableOpacity
@@ -224,7 +204,7 @@ export default function EditItemModal({
                 Category
               </Text>
               <View className="mt-1.5 flex-row flex-wrap gap-2">
-                {categories.map((c) => {
+                {GROCERY_CATEGORIES.map((c) => {
                   const active = c === category;
                   return (
                     <TouchableOpacity
@@ -255,7 +235,7 @@ export default function EditItemModal({
                 Priority
               </Text>
               <View className="mt-1.5 flex-row gap-2">
-                {priorities.map((p) => {
+                {GROCERY_PRIORITIES.map((p) => {
                   const active = p === priority;
                   return (
                     <TouchableOpacity

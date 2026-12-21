@@ -1,4 +1,10 @@
 import {
+  isNetworkError,
+  requestJson,
+  setAuthTokenGetter,
+} from "@/lib/api-client";
+import { persistGroupId, readSavedGroupId } from "@/lib/group-storage";
+import {
   clearAllOfflineCache,
   enqueueOfflineMutation,
   readCachedGroups,
@@ -8,63 +14,28 @@ import {
   writeCachedItems,
   writeOfflineQueue,
 } from "@/lib/offline-cache";
-import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
+import type {
+  CreateItemInput,
+  GroceryCategory,
+  GroceryGroup,
+  GroceryItem,
+  GroceryPriority,
+  GroceryUnit,
+  GroupMember,
+  GroupRole,
+} from "@/types/grocery";
 import { create } from "zustand";
 
-export type GroceryCategory =
-  | "Produce"
-  | "Dairy"
-  | "Bakery"
-  | "Pantry"
-  | "Snacks"
-  | "Grains & Pulses"
-  | "Spices"
-  | "Household";
-export type GroceryPriority = "low" | "medium" | "high";
-export type GroceryUnit = "pcs" | "kg" | "liter";
-export type GroupRole = "owner" | "member";
-
-export type GroceryItem = {
-  id: string;
-  group_id?: string | null;
-  created_by?: string | null;
-  name: string;
-  category: GroceryCategory;
-  quantity: number;
-  unit: GroceryUnit;
-  price_etb: number;
-  purchased: boolean;
-  priority: GroceryPriority;
-  updated_at?: number;
-};
-
-export type GroceryGroup = {
-  id: string;
-  name: string;
-  invite_code: string;
-  created_by: string;
-  created_at: number;
-  role: GroupRole;
-  member_count: number;
-};
-
-export type GroupMember = {
-  userId: string;
-  role: GroupRole;
-  joinedAt: number;
-  displayName: string;
-  email: string | null;
-  imageUrl: string | null;
-};
-
-export type CreateItemInput = {
-  name: string;
-  category: GroceryCategory;
-  quantity: number;
-  unit: GroceryUnit;
-  price_etb: number;
-  priority: GroceryPriority;
+export { setAuthTokenGetter };
+export type {
+  CreateItemInput,
+  GroceryCategory,
+  GroceryGroup,
+  GroceryItem,
+  GroceryPriority,
+  GroceryUnit,
+  GroupMember,
+  GroupRole,
 };
 
 type ItemsResponse = { items: GroceryItem[]; groupId?: string };
@@ -73,62 +44,6 @@ type GroupsResponse = { groups: GroceryGroup[] };
 type GroupResponse = { group: GroceryGroup };
 type GroupMembersResponse = { members: GroupMember[] };
 type OkResponse = { ok: boolean };
-type ErrorPayload = { error?: string };
-
-const ACTIVE_GROUP_STORAGE_KEY = "grocify_active_group_id";
-
-async function readSavedGroupId(): Promise<string | null> {
-  try {
-    if (Platform.OS === "web") {
-      return typeof window !== "undefined"
-        ? window.localStorage.getItem(ACTIVE_GROUP_STORAGE_KEY)
-        : null;
-    }
-    return await SecureStore.getItemAsync(ACTIVE_GROUP_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-async function persistGroupId(groupId: string | null): Promise<void> {
-  try {
-    if (Platform.OS === "web") {
-      if (typeof window === "undefined") return;
-      if (groupId) {
-        window.localStorage.setItem(ACTIVE_GROUP_STORAGE_KEY, groupId);
-      } else {
-        window.localStorage.removeItem(ACTIVE_GROUP_STORAGE_KEY);
-      }
-      return;
-    }
-    if (groupId) {
-      await SecureStore.setItemAsync(ACTIVE_GROUP_STORAGE_KEY, groupId);
-    } else {
-      await SecureStore.deleteItemAsync(ACTIVE_GROUP_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage write failures; in-memory state still works.
-  }
-}
-
-function isNetworkError(error: unknown): boolean {
-  if (error instanceof TypeError) return true;
-  if (!(error instanceof Error)) return false;
-  const msg = error.message.toLowerCase();
-  return (
-    msg.includes("network request failed") ||
-    msg.includes("failed to fetch") ||
-    msg.includes("fetch failed") ||
-    msg.includes("failed to connect") ||
-    msg.includes("connectexception") ||
-    msg.includes("econnrefused") ||
-    msg.includes("enetunreach") ||
-    msg.includes("networkerror") ||
-    msg.includes("aborted") ||
-    msg.includes("timeout") ||
-    msg.includes("offline")
-  );
-}
 
 type GroceryStore = {
   items: GroceryItem[];
@@ -169,71 +84,6 @@ function normalizeQuantity(quantity: number): number {
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
-}
-
-const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
-
-let authTokenGetter: (() => Promise<string | null>) | null = null;
-
-/** Registers a Clerk token getter so all API calls attach Authorization: Bearer <token>. */
-export function setAuthTokenGetter(
-  getter: (() => Promise<string | null>) | null
-) {
-  authTokenGetter = getter;
-}
-
-/** Sends a JSON API request, extracting server error messages before throwing. */
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  let token: string | null = null;
-  if (authTokenGetter) {
-    try {
-      token = await authTokenGetter();
-    } catch {
-      token = null;
-    }
-  }
-
-  const headers = new Headers(init?.headers);
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
-  const targetUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
-
-  let res: Response;
-  try {
-    res = await fetch(targetUrl, {
-      ...init,
-      headers,
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  let raw: unknown = null;
-
-  try {
-    raw = await res.json();
-  } catch {
-    // Non-JSON response (e.g., 502 HTML or empty body) handled by res.ok check.
-  }
-
-  if (!res.ok) {
-    const serverError =
-      raw &&
-      typeof raw === "object" &&
-      "error" in raw &&
-      typeof (raw as ErrorPayload).error === "string"
-        ? (raw as ErrorPayload).error
-        : null;
-
-    throw new Error(serverError || `Request failed (${res.status})`);
-  }
-
-  return raw as T;
 }
 
 export const useGroceryStore = create<GroceryStore>()((set, get) => ({
@@ -299,7 +149,6 @@ export const useGroceryStore = create<GroceryStore>()((set, get) => ({
           set({ isOffline: true });
           break;
         }
-        // Drop non-retryable 4xx/server errors so the queue does not stall forever.
         remaining.shift();
         await writeOfflineQueue(remaining);
         set({ pendingSyncCount: remaining.length });

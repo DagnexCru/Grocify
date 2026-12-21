@@ -1,9 +1,17 @@
 import {
+  CATEGORY_ICONS,
+  GROCERY_CATEGORIES,
+  GROCERY_PRIORITIES,
+  GROCERY_UNITS,
+  PRIORITY_ICONS,
+} from "@/constants/grocery";
+import { validateGroceryItemForm } from "@/lib/validation/grocery";
+import { useGroceryStore } from "@/store/grocery-store";
+import type {
   GroceryCategory,
   GroceryPriority,
   GroceryUnit,
-  useGroceryStore,
-} from "@/store/grocery-store";
+} from "@/types/grocery";
 import { FontAwesome6 } from "@expo/vector-icons";
 import { ComponentRef, useRef, useState } from "react";
 import {
@@ -14,42 +22,6 @@ import {
   useColorScheme,
   View,
 } from "react-native";
-
-const categories: GroceryCategory[] = [
-  "Produce",
-  "Grains & Pulses",
-  "Spices",
-  "Dairy",
-  "Bakery",
-  "Pantry",
-  "Snacks",
-  "Household",
-];
-
-const units: { value: GroceryUnit; label: string }[] = [
-  { value: "pcs", label: "pcs" },
-  { value: "kg", label: "kg" },
-  { value: "liter", label: "liter" },
-];
-
-const priorities: GroceryPriority[] = ["low", "medium", "high"];
-
-const categoryIcons: Record<GroceryCategory, string> = {
-  Produce: "leaf",
-  "Grains & Pulses": "wheat-awn",
-  Spices: "pepper-hot",
-  Dairy: "cow",
-  Bakery: "bread-slice",
-  Pantry: "box-open",
-  Snacks: "cookie-bite",
-  Household: "house",
-};
-
-const priorityIcons: Record<GroceryPriority, string> = {
-  low: "seedling",
-  medium: "compass",
-  high: "bolt",
-};
 
 /** Form card for planning and submitting new grocery items with ETB price, unit, and validation. */
 export default function PlannerFormCard() {
@@ -95,27 +67,13 @@ export default function PlannerFormCard() {
   const createItem = async () => {
     if (isSubmitting) return;
 
-    const trimmedName = name.trim();
-    if (!trimmedName) {
+    const validation = validateGroceryItemForm({ name, quantity, priceEtb });
+    if (!validation.ok) {
       setSuccessMessage(null);
-      setValidationError("Please enter an item name before adding.");
-      nameInputRef.current?.focus();
-      return;
-    }
-
-    const parsedQty = Number(quantity || "1");
-    if (!Number.isFinite(parsedQty) || parsedQty < 1) {
-      setSuccessMessage(null);
-      setValidationError("Quantity must be at least 1.");
-      quantityInputRef.current?.focus();
-      return;
-    }
-
-    const parsedPrice = Number(priceEtb);
-    if (!priceEtb.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      setSuccessMessage(null);
-      setValidationError("Please enter a valid price in ETB (greater than 0).");
-      priceInputRef.current?.focus();
+      setValidationError(validation.message);
+      if (validation.field === "name") nameInputRef.current?.focus();
+      if (validation.field === "quantity") quantityInputRef.current?.focus();
+      if (validation.field === "price_etb") priceInputRef.current?.focus();
       return;
     }
 
@@ -124,15 +82,13 @@ export default function PlannerFormCard() {
     setSuccessMessage(null);
 
     try {
-      const normalizedQty = Math.max(1, Math.floor(parsedQty));
-      const normalizedPrice = Math.max(0, Math.round(parsedPrice));
       const created = await addItem({
-        name: trimmedName,
+        name: validation.name,
         category,
         priority,
-        quantity: normalizedQty,
+        quantity: validation.quantity,
         unit,
-        price_etb: normalizedPrice,
+        price_etb: validation.price_etb,
       });
 
       if (created) {
@@ -228,13 +184,13 @@ export default function PlannerFormCard() {
       {/* UNIT */}
       <Text className="mt-4 text-sm font-semibold text-foreground">Unit</Text>
       <View className="mt-2 flex-row gap-2">
-        {units.map((option) => {
-          const active = option.value === unit;
+        {GROCERY_UNITS.map((option) => {
+          const active = option === unit;
           return (
             <TouchableOpacity
-              key={option.value}
+              key={option}
               activeOpacity={0.75}
-              onPress={() => setUnit(option.value)}
+              onPress={() => setUnit(option)}
               className={`flex-1 items-center rounded-2xl py-2.5 ${
                 active ? "bg-primary" : "bg-secondary"
               }`}
@@ -246,7 +202,7 @@ export default function PlannerFormCard() {
                     : "text-secondary-foreground"
                 }`}
               >
-                {option.label}
+                {option}
               </Text>
             </TouchableOpacity>
           );
@@ -258,7 +214,7 @@ export default function PlannerFormCard() {
         Category
       </Text>
       <View className="mt-2 flex-row flex-wrap gap-2">
-        {categories.map((option) => {
+        {GROCERY_CATEGORIES.map((option) => {
           const active = option === category;
           return (
             <TouchableOpacity
@@ -270,7 +226,7 @@ export default function PlannerFormCard() {
               }`}
             >
               <FontAwesome6
-                name={categoryIcons[option]}
+                name={CATEGORY_ICONS[option]}
                 size={12}
                 color={active ? activeIconColor : inactiveIconColor}
               />
@@ -293,7 +249,7 @@ export default function PlannerFormCard() {
         Priority
       </Text>
       <View className="mt-2 flex-row gap-2">
-        {priorities.map((option) => {
+        {GROCERY_PRIORITIES.map((option) => {
           const active = option === priority;
           return (
             <TouchableOpacity
@@ -305,7 +261,7 @@ export default function PlannerFormCard() {
               }`}
             >
               <FontAwesome6
-                name={priorityIcons[option]}
+                name={PRIORITY_ICONS[option]}
                 size={12}
                 color={active ? activeIconColor : inactiveIconColor}
               />

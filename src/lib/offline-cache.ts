@@ -2,7 +2,7 @@ import type {
   CreateItemInput,
   GroceryGroup,
   GroceryItem,
-} from "@/store/grocery-store";
+} from "@/types/grocery";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const GROUPS_CACHE_KEY = "grocify_cache_groups_v1";

@@ -1,17 +1,7 @@
+import { CATEGORY_COLORS } from "@/constants/grocery";
 import { useGroceryStore } from "@/store/grocery-store";
 import { useMemo } from "react";
 import { Text, View } from "react-native";
-
-const categoryColors: Record<string, string> = {
-  Produce: "#74c49a",
-  "Grains & Pulses": "#e6b86a",
-  Spices: "#f08c75",
-  Dairy: "#8ec5ff",
-  Bakery: "#f3bc84",
-  Pantry: "#b69cff",
-  Snacks: "#f3a1bd",
-  Household: "#7dd3c8",
-};
 
 /** Displays item counts grouped and sorted by grocery category with horizontal ratio bars. */
 export default function InsightsCategorySection() {
@@ -58,7 +48,7 @@ export default function InsightsCategorySection() {
                 className="h-2 rounded-full"
                 style={{
                   width: `${widthPercent}%` as `${number}%`,
-                  backgroundColor: categoryColors[category] ?? "#8aa397",
+                  backgroundColor: CATEGORY_COLORS[category] ?? "#8aa397",
                 }}
               />
             </View>
