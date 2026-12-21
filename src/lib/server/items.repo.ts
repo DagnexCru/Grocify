@@ -1,3 +1,9 @@
+import {
+  normalizePriceEtb,
+  normalizePriority,
+  normalizeQuantity,
+  normalizeUnit,
+} from "../grocery-math";
 import type { GroceryPriority, GroceryUnit } from "@/types/grocery";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "./db/client";
@@ -15,36 +21,6 @@ export type CreateGroceryItemInput = {
   price_etb?: number;
   priority: GroceryPriority | (string & {});
 };
-
-function normalizeQuantity(quantity: number): number {
-  if (!Number.isFinite(quantity)) {
-    return 1;
-  }
-  return Math.max(1, Math.floor(quantity));
-}
-
-function normalizePriority(priority: string): GroceryPriority {
-  const normalized = priority.trim().toLowerCase();
-  if (normalized === "high" || normalized === "medium" || normalized === "low") {
-    return normalized;
-  }
-  return "medium";
-}
-
-function normalizeUnit(unit?: string): GroceryUnit {
-  const normalized = (unit ?? "").trim().toLowerCase();
-  if (normalized === "kg" || normalized === "liter" || normalized === "pcs") {
-    return normalized;
-  }
-  return "pcs";
-}
-
-function normalizePriceEtb(price?: number): number {
-  if (price === undefined || !Number.isFinite(price)) {
-    return 0;
-  }
-  return Math.max(0, Math.round(price));
-}
 
 /** Fetches all grocery items for an authorized group sorted most recently updated first. */
 export const listGroceryItems = async (groupId: string) => {
